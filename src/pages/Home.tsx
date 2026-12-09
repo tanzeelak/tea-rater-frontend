@@ -859,6 +859,39 @@ const RatedTeaCard: React.FC<{
   );
 };
 
+// Step 1: Define the slider outside TeaRatingCard so React keeps the same input between renders and focus and dragging survive each change.
+const RatingSlider: React.FC<{
+  label: string;
+  value: number;
+  onChange: (value: number) => void;
+}> = ({ label, value, onChange }) => (
+  <div style={{ marginBottom: '1rem' }}>
+    <label style={{
+      display: 'block',
+      marginBottom: '0.5rem',
+      fontWeight: 'bold',
+      color: '#4a5568'
+    }}>
+      {label}: {value}
+    </label>
+    <input
+      type="range"
+      min="1"
+      max="10"
+      value={value}
+      onChange={(e) => onChange(Number(e.target.value))}
+      style={{
+        width: '100%',
+        height: '6px',
+        borderRadius: '3px',
+        background: '#e2e8f0',
+        outline: 'none',
+        cursor: 'pointer'
+      }}
+    />
+  </div>
+);
+
 // Component for rating a tea
 const TeaRatingCard: React.FC<{
   tea: TeaWithDisplay;
@@ -913,38 +946,6 @@ const TeaRatingCard: React.FC<{
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
-  const RatingSlider: React.FC<{
-    label: string;
-    field: string;
-    value: number;
-  }> = ({ label, field, value }) => (
-    <div style={{ marginBottom: '1rem' }}>
-      <label style={{
-        display: 'block',
-        marginBottom: '0.5rem',
-        fontWeight: 'bold',
-        color: '#4a5568'
-      }}>
-        {label}: {value}
-      </label>
-      <input
-        type="range"
-        min="1"
-        max="10"
-        value={value}
-        onChange={(e) => handleChange(field, Number(e.target.value))}
-        style={{
-          width: '100%',
-          height: '6px',
-          borderRadius: '3px',
-          background: '#e2e8f0',
-          outline: 'none',
-          cursor: 'pointer'
-        }}
-      />
-    </div>
-  );
-
   return (
     <div style={{
       backgroundColor: 'white',
@@ -963,14 +964,14 @@ const TeaRatingCard: React.FC<{
       </h2>
 
       <form onSubmit={handleSubmit}>
-        <RatingSlider label="Overall Rating" field="rating" value={formData.rating} />
-        <RatingSlider label="Umami" field="umami" value={formData.umami} />
-        <RatingSlider label="Astringency" field="astringency" value={formData.astringency} />
-        <RatingSlider label="Floral" field="floral" value={formData.floral} />
-        <RatingSlider label="Vegetal" field="vegetal" value={formData.vegetal} />
-        <RatingSlider label="Nutty" field="nutty" value={formData.nutty} />
-        <RatingSlider label="Roasted" field="roasted" value={formData.roasted} />
-        <RatingSlider label="Body" field="body" value={formData.body} />
+        <RatingSlider label="Overall Rating" value={formData.rating} onChange={(value) => handleChange('rating', value)} />
+        <RatingSlider label="Umami" value={formData.umami} onChange={(value) => handleChange('umami', value)} />
+        <RatingSlider label="Astringency" value={formData.astringency} onChange={(value) => handleChange('astringency', value)} />
+        <RatingSlider label="Floral" value={formData.floral} onChange={(value) => handleChange('floral', value)} />
+        <RatingSlider label="Vegetal" value={formData.vegetal} onChange={(value) => handleChange('vegetal', value)} />
+        <RatingSlider label="Nutty" value={formData.nutty} onChange={(value) => handleChange('nutty', value)} />
+        <RatingSlider label="Roasted" value={formData.roasted} onChange={(value) => handleChange('roasted', value)} />
+        <RatingSlider label="Body" value={formData.body} onChange={(value) => handleChange('body', value)} />
 
         <button
           type="submit"
