@@ -1,11 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { getAdminData } from "../services/api";
 
+const AUTH_TOKEN_KEY = "authToken";
+
 const Dashboard: React.FC = () => {
     const [adminData, setAdminData] = useState<object[]>([]);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
+    // Step 1: Read the same key that login and registration write the token to.
+    const token = localStorage.getItem(AUTH_TOKEN_KEY);
     if (token) {
         getAdminData(token).then((res) => setAdminData(res.data as object[]));
     }
