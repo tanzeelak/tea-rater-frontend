@@ -180,6 +180,7 @@ const Home: React.FC = () => {
           <TeaRatingCard
             tea={ratingTea}
             userId={userId!}
+            tastingId={selectedTastingId ?? 0}
             onComplete={handleTeaRatingComplete}
           />
         </div>
@@ -927,9 +928,10 @@ const RatedTeaCard: React.FC<{
 const TeaRatingCard: React.FC<{
   tea: TeaWithDisplay;
   userId: number;
+  tastingId?: number;
   editingRating?: RatingWithTeaName;
   onComplete: (data: any) => void;
-}> = ({ tea, userId, editingRating, onComplete }) => {
+}> = ({ tea, userId, tastingId = 0, editingRating, onComplete }) => {
   const [formData, setFormData] = useState({
     umami: editingRating?.umami || 5,
     astringency: editingRating?.astringency || 5,
@@ -962,7 +964,8 @@ const TeaRatingCard: React.FC<{
         const ratingData = {
           user_id: userId,
           tea_id: tea.id,
-          tasting_id: 0, // Backend will assign default tasting
+          // Step 1: Save the rating under the tasting it was made from so the tasting shows it as rated.
+          tasting_id: tastingId,
           ...formData
         };
         await submitRating(ratingData);
