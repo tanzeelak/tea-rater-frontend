@@ -12,7 +12,7 @@ interface TeaWithDisplay extends Tea {
   display: string;
 }
 
-interface TeaFlight extends TeaTasting {
+interface TastingWithRatings extends TeaTasting {
   ratings: RatingWithTeaName[];
   avgRating: number;
   date: string;
@@ -22,11 +22,11 @@ const Home: React.FC = () => {
   const [token, setToken] = useState<string | null>(localStorage.getItem("authToken"));
   const userId = token ? Number(token.replace("user-", "")) : null;
   const [refreshTeas, setRefreshTeas] = useState(0);
-  const [teaFlights, setTeaFlights] = useState<TeaFlight[]>([]);
+  const [tastingsWithRatings, setTastingsWithRatings] = useState<TastingWithRatings[]>([]);
   const [availableTeas, setAvailableTeas] = useState<TeaWithDisplay[]>([]);
   const [allTeas, setAllTeas] = useState<TeaWithDisplay[]>([]);
-  const [selectedFlight, setSelectedFlight] = useState<TeaFlight | null>(null);
-  const [showNewFlight, setShowNewFlight] = useState(false);
+  const [selectedTasting, setSelectedTasting] = useState<TastingWithRatings | null>(null);
+  const [showNewTasting, setShowNewTasting] = useState(false);
   const [ratingTea, setRatingTea] = useState<TeaWithDisplay | null>(null);
   const [editingRating, setEditingRating] = useState<RatingWithTeaName | null>(null);
 
@@ -34,8 +34,8 @@ const Home: React.FC = () => {
     setRefreshTeas(prev => prev + 1);
   };
 
-  // Create tea flights from tastings and their associated ratings
-  const createTeaFlights = (tastings: TeaTasting[], allRatings: RatingWithTeaName[]): TeaFlight[] => {
+  // Combine tastings with their associated ratings
+  const createTastingsWithRatings = (tastings: TeaTasting[], allRatings: RatingWithTeaName[]): TastingWithRatings[] => {
     return tastings.map(tasting => {
       // Get ratings for this specific tasting
       const tastingRatings = allRatings.filter(rating => rating.tasting_id === tasting.id);
@@ -68,7 +68,7 @@ const Home: React.FC = () => {
       const ratings = ratingsRes.data as RatingWithTeaName[];
       const tastings = tastingsRes.data as TeaTasting[];
 
-      setTeaFlights(createTeaFlights(tastings, ratings));
+      setTastingsWithRatings(createTastingsWithRatings(tastings, ratings));
       setAvailableTeas(teasRes.data as TeaWithDisplay[]);
       setAllTeas(allTeasRes.data as TeaWithDisplay[]);
     } catch (error) {
@@ -80,8 +80,8 @@ const Home: React.FC = () => {
     fetchData();
   }, [userId, refreshTeas]);
 
-  const handleNewFlightComplete = () => {
-    setShowNewFlight(false);
+  const handleNewTastingComplete = () => {
+    setShowNewTasting(false);
     setRefreshTeas(prev => prev + 1);
     fetchData();
   };
@@ -119,7 +119,7 @@ const Home: React.FC = () => {
               cursor: 'pointer'
             }}
           >
-            ← Back to Flight
+            ← Back to Tasting
           </button>
           <h2 style={{ marginBottom: '1rem', color: '#2d3748' }}>
             Edit Rating for {editingRating.tea_name}
@@ -157,7 +157,7 @@ const Home: React.FC = () => {
               cursor: 'pointer'
             }}
           >
-            ← Back to Flight
+            ← Back to Tasting
           </button>
           <TeaRatingCard
             tea={ratingTea}
@@ -170,13 +170,13 @@ const Home: React.FC = () => {
   }
 
 
-  if (showNewFlight) {
+  if (showNewTasting) {
     return (
       <div>
         <Navbar setToken={setToken} userId={userId!} onTeaRegistered={handleTeaRegistered} />
         <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '20px' }}>
           <button
-            onClick={() => setShowNewFlight(false)}
+            onClick={() => setShowNewTasting(false)}
             style={{
               marginBottom: '1rem',
               padding: '0.5rem 1rem',
@@ -189,23 +189,23 @@ const Home: React.FC = () => {
           >
             ← Back to Dashboard
           </button>
-          <NewFlightCreator
+          <NewTastingCreator
             userId={userId!}
             availableTeas={availableTeas}
-            onComplete={handleNewFlightComplete}
+            onComplete={handleNewTastingComplete}
           />
         </div>
       </div>
     );
   }
 
-  if (selectedFlight) {
+  if (selectedTasting) {
     return (
       <div>
         <Navbar setToken={setToken} userId={userId!} onTeaRegistered={handleTeaRegistered} />
         <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '20px' }}>
           <button
-            onClick={() => setSelectedFlight(null)}
+            onClick={() => setSelectedTasting(null)}
             style={{
               marginBottom: '1rem',
               padding: '0.5rem 1rem',
@@ -218,8 +218,8 @@ const Home: React.FC = () => {
           >
             ← Back to Dashboard
           </button>
-          <FlightDetailView
-            flight={selectedFlight}
+          <TastingDetailView
+            tasting={selectedTasting}
             allTeas={allTeas}
             onRateTea={(tea) => setRatingTea(tea)}
             onEditRating={(rating) => setEditingRating(rating)}
@@ -233,14 +233,14 @@ const Home: React.FC = () => {
     <div>
       <Navbar setToken={setToken} userId={userId!} onTeaRegistered={handleTeaRegistered} />
       <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '20px' }}>
-        <h1 style={{ marginBottom: '2rem', color: '#2d3748' }}>Tea Flight Dashboard</h1>
+        <h1 style={{ marginBottom: '2rem', color: '#2d3748' }}>Tea Tasting Dashboard</h1>
 
-        {/* Past Tea Flights Section */}
+        {/* Past Tea Tastings Section */}
         <section style={{ marginBottom: '3rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-            <h2 style={{ margin: 0, color: '#4a5568' }}>Your Tea Flights</h2>
+            <h2 style={{ margin: 0, color: '#4a5568' }}>Your Tea Tastings</h2>
             <button
-              onClick={() => setShowNewFlight(true)}
+              onClick={() => setShowNewTasting(true)}
               style={{
                 backgroundColor: '#48bb78',
                 color: 'white',
@@ -251,7 +251,7 @@ const Home: React.FC = () => {
                 cursor: 'pointer'
               }}
             >
-              + Create New Flight
+              + Create New Tasting
             </button>
           </div>
           <div style={{
@@ -259,22 +259,22 @@ const Home: React.FC = () => {
             gridTemplateColumns: 'repeat(auto-fill, minmax(400px, 1fr))',
             gap: '1.5rem'
           }}>
-            {teaFlights.map((flight) => (
-              <TeaFlightCard
-                key={flight.id}
-                flight={flight}
-                onClick={() => setSelectedFlight(flight)}
+            {tastingsWithRatings.map((tasting) => (
+              <TastingCard
+                key={tasting.id}
+                tasting={tasting}
+                onClick={() => setSelectedTasting(tasting)}
               />
             ))}
-            {teaFlights.length === 0 && (
+            {tastingsWithRatings.length === 0 && (
               <p style={{ color: '#718096', fontStyle: 'italic' }}>
-                No tea flights yet. {availableTeas.length > 0 ? 'Create your first tea flight!' : 'Register some teas to get started.'}
+                No tea tastings yet. {availableTeas.length > 0 ? 'Create your first tea tasting!' : 'Register some teas to get started.'}
               </p>
             )}
           </div>
         </section>
 
-        {availableTeas.length === 0 && teaFlights.length === 0 && (
+        {availableTeas.length === 0 && tastingsWithRatings.length === 0 && (
           <section style={{
             textAlign: 'center',
             padding: '3rem',
@@ -282,9 +282,9 @@ const Home: React.FC = () => {
             borderRadius: '12px',
             border: '2px dashed #cbd5e0'
           }}>
-            <h3 style={{ color: '#4a5568', marginBottom: '1rem' }}>Welcome to Tea Flight!</h3>
+            <h3 style={{ color: '#4a5568', marginBottom: '1rem' }}>Welcome to Tea Tasting!</h3>
             <p style={{ color: '#718096', marginBottom: '1.5rem' }}>
-              Start by registering some teas using the navbar, then create your first tea flight to rate multiple teas together.
+              Start by registering some teas using the navbar, then create your first tea tasting to rate multiple teas together.
             </p>
           </section>
         )}
@@ -293,11 +293,11 @@ const Home: React.FC = () => {
   );
 };
 
-// Component for displaying a tea flight card
-const TeaFlightCard: React.FC<{
-  flight: TeaFlight;
+// Component for displaying a tea tasting card
+const TastingCard: React.FC<{
+  tasting: TastingWithRatings;
   onClick: () => void;
-}> = ({ flight, onClick }) => {
+}> = ({ tasting, onClick }) => {
   const getRatingColor = (score: number) => {
     if (score >= 8) return '#48bb78';
     if (score >= 6) return '#ed8936';
@@ -337,25 +337,25 @@ const TeaFlightCard: React.FC<{
             color: '#2d3748',
             fontSize: '1.4rem'
           }}>
-            {flight.name}
+            {tasting.name}
           </h3>
           <p style={{
             margin: 0,
             color: '#718096',
             fontSize: '0.875rem'
           }}>
-            {flight.date} • {flight.ratings.length} tea{flight.ratings.length !== 1 ? 's' : ''}
+            {tasting.date} • {tasting.ratings.length} tea{tasting.ratings.length !== 1 ? 's' : ''}
           </p>
         </div>
         <div style={{
-          backgroundColor: getRatingColor(flight.avgRating),
+          backgroundColor: getRatingColor(tasting.avgRating),
           color: 'white',
           padding: '0.5rem 1rem',
           borderRadius: '25px',
           fontSize: '1.1rem',
           fontWeight: 'bold'
         }}>
-          {flight.avgRating}/10
+          {tasting.avgRating}/10
         </div>
       </div>
 
@@ -366,14 +366,14 @@ const TeaFlightCard: React.FC<{
           marginBottom: '0.5rem',
           fontSize: '0.875rem'
         }}>
-          Teas in this flight:
+          Teas in this tasting:
         </p>
         <div style={{
           display: 'flex',
           flexWrap: 'wrap',
           gap: '0.5rem'
         }}>
-          {flight.ratings.slice(0, 3).map((rating, idx) => (
+          {tasting.ratings.slice(0, 3).map((rating, idx) => (
             <span
               key={idx}
               style={{
@@ -388,13 +388,13 @@ const TeaFlightCard: React.FC<{
               {rating.tea_name}
             </span>
           ))}
-          {flight.ratings.length > 3 && (
+          {tasting.ratings.length > 3 && (
             <span style={{
               color: '#718096',
               fontSize: '0.75rem',
               padding: '0.25rem 0.5rem'
             }}>
-              +{flight.ratings.length - 3} more
+              +{tasting.ratings.length - 3} more
             </span>
           )}
         </div>
@@ -412,16 +412,16 @@ const TeaFlightCard: React.FC<{
   );
 };
 
-// Component for viewing flight details
-const FlightDetailView: React.FC<{
-  flight: TeaFlight;
+// Component for viewing tasting details
+const TastingDetailView: React.FC<{
+  tasting: TastingWithRatings;
   allTeas: TeaWithDisplay[];
   onRateTea: (tea: TeaWithDisplay) => void;
   onEditRating: (rating: RatingWithTeaName) => void;
-}> = ({ flight, allTeas, onRateTea, onEditRating }) => {
+}> = ({ tasting, allTeas, onRateTea, onEditRating }) => {
   // Create a map of rated teas for quick lookup
   const ratedTeaMap = new Map();
-  flight.ratings.forEach(rating => {
+  tasting.ratings.forEach(rating => {
     ratedTeaMap.set(rating.tea_name, rating);
   });
 
@@ -434,9 +434,9 @@ const FlightDetailView: React.FC<{
         marginBottom: '2rem'
       }}>
         <div>
-          <h1 style={{ margin: '0 0 0.5rem 0', color: '#2d3748' }}>{flight.name}</h1>
+          <h1 style={{ margin: '0 0 0.5rem 0', color: '#2d3748' }}>{tasting.name}</h1>
           <p style={{ margin: 0, color: '#718096' }}>
-            {flight.date} • {flight.ratings.length} rated, {allTeas.length - flight.ratings.length} unrated • Avg: {flight.avgRating}/10
+            {tasting.date} • {tasting.ratings.length} rated, {allTeas.length - tasting.ratings.length} unrated • Avg: {tasting.avgRating}/10
           </p>
         </div>
       </div>
@@ -467,8 +467,8 @@ const FlightDetailView: React.FC<{
   );
 };
 
-// Component for creating a new tea flight
-const NewFlightCreator: React.FC<{
+// Component for creating a new tea tasting
+const NewTastingCreator: React.FC<{
   userId: number;
   availableTeas: TeaWithDisplay[];
   onComplete: () => void;
@@ -476,7 +476,7 @@ const NewFlightCreator: React.FC<{
   const [selectedTeas, setSelectedTeas] = useState<TeaWithDisplay[]>([]);
   const [currentTeaIndex, setCurrentTeaIndex] = useState(0);
   const [ratings, setRatings] = useState<any[]>([]);
-  const [flightName, setFlightName] = useState('');
+  const [tastingName, setTastingName] = useState('');
 
   const handleTeaSelect = (tea: TeaWithDisplay) => {
     if (!selectedTeas.find(t => t.id === tea.id)) {
@@ -495,23 +495,23 @@ const NewFlightCreator: React.FC<{
     if (currentTeaIndex < selectedTeas.length - 1) {
       setCurrentTeaIndex(currentTeaIndex + 1);
     } else {
-      // All teas rated, complete the flight
+      // All teas rated, complete the tasting
       onComplete();
     }
   };
 
-  const handleCreateEmptyFlight = async () => {
+  const handleCreateEmptyTasting = async () => {
     try {
       const { createTasting } = await import('../services/api');
-      await createTasting(flightName.trim());
-      // Flight created successfully, return to dashboard
+      await createTasting(tastingName.trim());
+      // Tasting created successfully, return to dashboard
       onComplete();
     } catch (error: any) {
-      console.error('Error creating flight:', error);
+      console.error('Error creating tasting:', error);
       if (error.response?.status === 409) {
-        alert('A flight with this name already exists. Please choose a different name.');
+        alert('A tasting with this name already exists. Please choose a different name.');
       } else {
-        alert('Failed to create flight. Please try again.');
+        alert('Failed to create tasting. Please try again.');
       }
     }
   };
@@ -530,7 +530,7 @@ const NewFlightCreator: React.FC<{
             marginBottom: '1rem'
           }}>
             <h3 style={{ margin: 0, color: '#4a5568' }}>
-              Flight: {flightName || 'New Tea Flight'}
+              Tasting: {tastingName || 'New Tea Tasting'}
             </h3>
             <p style={{ margin: '0.5rem 0 0 0', color: '#718096' }}>
               Progress: {ratings.length}/{selectedTeas.length} completed
@@ -548,7 +548,7 @@ const NewFlightCreator: React.FC<{
 
   return (
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
-      <h2 style={{ marginBottom: '2rem', color: '#2d3748' }}>Create New Tea Flight</h2>
+      <h2 style={{ marginBottom: '2rem', color: '#2d3748' }}>Create New Tea Tasting</h2>
 
       <div style={{ marginBottom: '2rem' }}>
         <label style={{
@@ -557,12 +557,12 @@ const NewFlightCreator: React.FC<{
           fontWeight: 'bold',
           color: '#4a5568'
         }}>
-          Flight Name:
+          Tasting Name:
         </label>
         <input
           type="text"
-          value={flightName}
-          onChange={(e) => setFlightName(e.target.value)}
+          value={tastingName}
+          onChange={(e) => setTastingName(e.target.value)}
           placeholder="e.g., Saturday Morning Tasting"
           style={{
             width: '100%',
@@ -652,7 +652,7 @@ const NewFlightCreator: React.FC<{
       ) : (
         <div style={{ marginBottom: '2rem', padding: '1rem', backgroundColor: '#f7fafc', borderRadius: '8px' }}>
           <p style={{ margin: 0, color: '#718096', textAlign: 'center' }}>
-            No teas registered yet. You can create an empty flight and add teas later.
+            No teas registered yet. You can create an empty tasting and add teas later.
           </p>
         </div>
       )}
@@ -661,26 +661,26 @@ const NewFlightCreator: React.FC<{
         {selectedTeas.length > 0 && (
           <button
             onClick={() => setCurrentTeaIndex(0)}
-            disabled={!flightName.trim()}
+            disabled={!tastingName.trim()}
             style={{
               flex: 1,
-              backgroundColor: flightName.trim() ? '#48bb78' : '#cbd5e0',
+              backgroundColor: tastingName.trim() ? '#48bb78' : '#cbd5e0',
               color: 'white',
               border: 'none',
               padding: '1rem',
               borderRadius: '8px',
               fontSize: '1.1rem',
               fontWeight: 'bold',
-              cursor: flightName.trim() ? 'pointer' : 'not-allowed'
+              cursor: tastingName.trim() ? 'pointer' : 'not-allowed'
             }}
           >
             Start Rating {selectedTeas.length} Tea{selectedTeas.length !== 1 ? 's' : ''}
           </button>
         )}
 
-        {flightName.trim() && (
+        {tastingName.trim() && (
           <button
-            onClick={handleCreateEmptyFlight}
+            onClick={handleCreateEmptyTasting}
             style={{
               flex: selectedTeas.length > 0 ? 1 : 2,
               backgroundColor: '#4299e1',
@@ -693,7 +693,7 @@ const NewFlightCreator: React.FC<{
               cursor: 'pointer'
             }}
           >
-            {selectedTeas.length > 0 ? 'Create Empty Flight' : 'Create Flight & Add Teas Later'}
+            {selectedTeas.length > 0 ? 'Create Empty Tasting' : 'Create Tasting & Add Teas Later'}
           </button>
         )}
       </div>
