@@ -80,7 +80,7 @@ const Home: React.FC = () => {
 
       const ratings = ratingsRes.data as RatingWithTeaName[];
       const tastings = tastingsRes.data as TeaTasting[];
-      // GET /all-teas returns null instead of an empty list when no teas are registered.
+      // The deployed GET /all-teas returns null instead of an empty list when no teas are registered.
       const teas = (allTeasRes.data ?? []) as TeaWithDisplay[];
 
       setTastingsWithRatings(createTastingsWithRatings(tastings, ratings, teas));
