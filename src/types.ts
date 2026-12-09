@@ -23,4 +23,5 @@ export interface TeaTasting {
     id: number;
     name: string;
     tea_ids: number[];
+    created_at: string | null;
 }

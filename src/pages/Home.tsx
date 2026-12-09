@@ -16,11 +16,17 @@ interface TastingWithRatings extends TeaTasting {
   teas: TeaWithDisplay[];
   ratings: RatingWithTeaName[];
   avgRating: number;
-  date: string;
+  date: string | null;
 }
 
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
+const META_SEPARATOR = ' • ';
+
+const teaCountLabel = (count: number): string => `${count} tea${count !== 1 ? 's' : ''}`;
+
+// Step 2: Skip a missing date so the line never starts with a bare separator.
+const joinMeta = (parts: (string | null)[]): string => parts.filter(part => part !== null).join(META_SEPARATOR);
 
 const Home: React.FC = () => {
   const [token, setToken] = useState<string | null>(localStorage.getItem("authToken"));
@@ -61,7 +67,9 @@ const Home: React.FC = () => {
         tea_ids: tasting.tea_ids,
         // Step 1: A tasting's teas come from its saved tea_ids, so teas show before anyone rates them.
         teas: tasting.tea_ids.flatMap(teaId => teasById.get(teaId) ?? []),
-        date: new Date().toLocaleDateString(), // You might want to add a created_at field to TeaTasting model later
+        created_at: tasting.created_at,
+        // Step 1: Use the saved creation date. Tastings made before created_at existed have no date to show.
+        date: tasting.created_at ? new Date(tasting.created_at).toLocaleDateString() : null,
         ratings: tastingRatings,
         avgRating: Math.round(avgRating * 10) / 10
       };
@@ -362,7 +370,7 @@ const TastingCard: React.FC<{
             color: '#718096',
             fontSize: '0.875rem'
           }}>
-            {tasting.date} • {tasting.teas.length} tea{tasting.teas.length !== 1 ? 's' : ''}
+            {joinMeta([tasting.date, teaCountLabel(tasting.teas.length)])}
           </p>
         </div>
         <div style={{
@@ -517,7 +525,7 @@ const TastingDetailView: React.FC<{
         <div>
           <h1 style={{ margin: '0 0 0.5rem 0', color: '#2d3748' }}>{tasting.name}</h1>
           <p style={{ margin: 0, color: '#718096' }}>
-            {tasting.date} • {tasting.teas.length} tea{tasting.teas.length !== 1 ? 's' : ''} • {ratedCount} rated, {tasting.teas.length - ratedCount} unrated • Avg: {tasting.avgRating}/10
+            {joinMeta([tasting.date, teaCountLabel(tasting.teas.length), `${ratedCount} rated, ${tasting.teas.length - ratedCount} unrated`, `Avg: ${tasting.avgRating}/10`])}
           </p>
         </div>
       </div>
