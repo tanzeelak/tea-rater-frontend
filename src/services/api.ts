@@ -83,10 +83,23 @@ export const getAdminData = async (token: string) => {
   });
 };
 
-export const createTasting = async (name: string) => {
-  return axios.post(`${API_BASE_URL}/create-tasting`, { name });
+export const createTasting = async ({ name, teaIds }: { name: string; teaIds: number[] }) => {
+  return axios.post(`${API_BASE_URL}/create-tasting`, { name, tea_ids: teaIds });
 };
 
 export const getTastings = async () => {
   return axios.get(`${API_BASE_URL}/tastings`);
+};
+
+interface TastingTeaParams {
+  tastingId: number;
+  teaId: number;
+}
+
+export const addTeaToTasting = async ({ tastingId, teaId }: TastingTeaParams) => {
+  return axios.post(`${API_BASE_URL}/tastings/${tastingId}/teas`, { tea_id: teaId });
+};
+
+export const removeTeaFromTasting = async ({ tastingId, teaId }: TastingTeaParams) => {
+  return axios.delete(`${API_BASE_URL}/tastings/${tastingId}/teas/${teaId}`);
 };

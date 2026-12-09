@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import Login from "../components/Login";
 import Navbar from "../components/Navbar";
-import { getTeas, getAllTeas, getUserRatings, getTastings } from "../services/api";
+import { getAllTeas, getUserRatings, getTastings, createTasting, addTeaToTasting, removeTeaFromTasting } from "../services/api";
 import { Tea, Rating, TeaTasting } from "../types";
 
 interface RatingWithTeaName extends Rating {
@@ -13,29 +13,40 @@ interface TeaWithDisplay extends Tea {
 }
 
 interface TastingWithRatings extends TeaTasting {
+  teas: TeaWithDisplay[];
   ratings: RatingWithTeaName[];
   avgRating: number;
   date: string;
 }
+
+const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
 
 const Home: React.FC = () => {
   const [token, setToken] = useState<string | null>(localStorage.getItem("authToken"));
   const userId = token ? Number(token.replace("user-", "")) : null;
   const [refreshTeas, setRefreshTeas] = useState(0);
   const [tastingsWithRatings, setTastingsWithRatings] = useState<TastingWithRatings[]>([]);
-  const [availableTeas, setAvailableTeas] = useState<TeaWithDisplay[]>([]);
   const [allTeas, setAllTeas] = useState<TeaWithDisplay[]>([]);
-  const [selectedTasting, setSelectedTasting] = useState<TastingWithRatings | null>(null);
+  const [selectedTastingId, setSelectedTastingId] = useState<number | null>(null);
   const [showNewTasting, setShowNewTasting] = useState(false);
   const [ratingTea, setRatingTea] = useState<TeaWithDisplay | null>(null);
   const [editingRating, setEditingRating] = useState<RatingWithTeaName | null>(null);
+
+  // Step 2: Look up the selected tasting by id so the detail view picks up fresh data after each change.
+  const selectedTasting = tastingsWithRatings.find(tasting => tasting.id === selectedTastingId) ?? null;
 
   const handleTeaRegistered = () => {
     setRefreshTeas(prev => prev + 1);
   };
 
-  // Combine tastings with their associated ratings
-  const createTastingsWithRatings = (tastings: TeaTasting[], allRatings: RatingWithTeaName[]): TastingWithRatings[] => {
+  // Combine tastings with their teas and associated ratings
+  const createTastingsWithRatings = (
+    tastings: TeaTasting[],
+    allRatings: RatingWithTeaName[],
+    teas: TeaWithDisplay[]
+  ): TastingWithRatings[] => {
+    const teasById = new Map(teas.map(tea => [tea.id, tea]));
     return tastings.map(tasting => {
       // Get ratings for this specific tasting
       const tastingRatings = allRatings.filter(rating => rating.tasting_id === tasting.id);
@@ -47,6 +58,9 @@ const Home: React.FC = () => {
       return {
         id: tasting.id,
         name: tasting.name,
+        tea_ids: tasting.tea_ids,
+        // Step 1: A tasting's teas come from its saved tea_ids, so teas show before anyone rates them.
+        teas: tasting.tea_ids.flatMap(teaId => teasById.get(teaId) ?? []),
         date: new Date().toLocaleDateString(), // You might want to add a created_at field to TeaTasting model later
         ratings: tastingRatings,
         avgRating: Math.round(avgRating * 10) / 10
@@ -58,19 +72,19 @@ const Home: React.FC = () => {
     if (!userId) return;
 
     try {
-      const [ratingsRes, teasRes, allTeasRes, tastingsRes] = await Promise.all([
+      const [ratingsRes, allTeasRes, tastingsRes] = await Promise.all([
         getUserRatings(userId),
-        getTeas(userId),
         getAllTeas(),
         getTastings()
       ]);
 
       const ratings = ratingsRes.data as RatingWithTeaName[];
       const tastings = tastingsRes.data as TeaTasting[];
+      // GET /all-teas returns null instead of an empty list when no teas are registered.
+      const teas = (allTeasRes.data ?? []) as TeaWithDisplay[];
 
-      setTastingsWithRatings(createTastingsWithRatings(tastings, ratings));
-      setAvailableTeas(teasRes.data as TeaWithDisplay[]);
-      setAllTeas(allTeasRes.data as TeaWithDisplay[]);
+      setTastingsWithRatings(createTastingsWithRatings(tastings, ratings, teas));
+      setAllTeas(teas);
     } catch (error) {
       console.error('Error fetching data:', error);
     }
@@ -80,10 +94,14 @@ const Home: React.FC = () => {
     fetchData();
   }, [userId, refreshTeas]);
 
-  const handleNewTastingComplete = () => {
+  const handleNewTastingComplete = (tastingId: number) => {
     setShowNewTasting(false);
+    setSelectedTastingId(tastingId);
     setRefreshTeas(prev => prev + 1);
-    fetchData();
+  };
+
+  const handleTastingTeasChanged = () => {
+    setRefreshTeas(prev => prev + 1);
   };
 
   const handleTeaRatingComplete = () => {
@@ -190,8 +208,7 @@ const Home: React.FC = () => {
             ← Back to Dashboard
           </button>
           <NewTastingCreator
-            userId={userId!}
-            availableTeas={availableTeas}
+            allTeas={allTeas}
             onComplete={handleNewTastingComplete}
           />
         </div>
@@ -205,7 +222,7 @@ const Home: React.FC = () => {
         <Navbar setToken={setToken} userId={userId!} onTeaRegistered={handleTeaRegistered} />
         <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '20px' }}>
           <button
-            onClick={() => setSelectedTasting(null)}
+            onClick={() => setSelectedTastingId(null)}
             style={{
               marginBottom: '1rem',
               padding: '0.5rem 1rem',
@@ -223,6 +240,7 @@ const Home: React.FC = () => {
             allTeas={allTeas}
             onRateTea={(tea) => setRatingTea(tea)}
             onEditRating={(rating) => setEditingRating(rating)}
+            onTeasChanged={handleTastingTeasChanged}
           />
         </div>
       </div>
@@ -263,18 +281,18 @@ const Home: React.FC = () => {
               <TastingCard
                 key={tasting.id}
                 tasting={tasting}
-                onClick={() => setSelectedTasting(tasting)}
+                onClick={() => setSelectedTastingId(tasting.id)}
               />
             ))}
             {tastingsWithRatings.length === 0 && (
               <p style={{ color: '#718096', fontStyle: 'italic' }}>
-                No tea tastings yet. {availableTeas.length > 0 ? 'Create your first tea tasting!' : 'Register some teas to get started.'}
+                No tea tastings yet. {allTeas.length > 0 ? 'Create your first tea tasting!' : 'Register some teas to get started.'}
               </p>
             )}
           </div>
         </section>
 
-        {availableTeas.length === 0 && tastingsWithRatings.length === 0 && (
+        {allTeas.length === 0 && tastingsWithRatings.length === 0 && (
           <section style={{
             textAlign: 'center',
             padding: '3rem',
@@ -344,7 +362,7 @@ const TastingCard: React.FC<{
             color: '#718096',
             fontSize: '0.875rem'
           }}>
-            {tasting.date} • {tasting.ratings.length} tea{tasting.ratings.length !== 1 ? 's' : ''}
+            {tasting.date} • {tasting.teas.length} tea{tasting.teas.length !== 1 ? 's' : ''}
           </p>
         </div>
         <div style={{
@@ -373,9 +391,9 @@ const TastingCard: React.FC<{
           flexWrap: 'wrap',
           gap: '0.5rem'
         }}>
-          {tasting.ratings.slice(0, 3).map((rating, idx) => (
+          {tasting.teas.slice(0, 3).map((tea) => (
             <span
-              key={idx}
+              key={tea.id}
               style={{
                 backgroundColor: '#edf2f7',
                 color: '#4a5568',
@@ -385,16 +403,16 @@ const TastingCard: React.FC<{
                 fontWeight: '500'
               }}
             >
-              {rating.tea_name}
+              {tea.display}
             </span>
           ))}
-          {tasting.ratings.length > 3 && (
+          {tasting.teas.length > 3 && (
             <span style={{
               color: '#718096',
               fontSize: '0.75rem',
               padding: '0.25rem 0.5rem'
             }}>
-              +{tasting.ratings.length - 3} more
+              +{tasting.teas.length - 3} more
             </span>
           )}
         </div>
@@ -412,18 +430,81 @@ const TastingCard: React.FC<{
   );
 };
 
+interface HttpError {
+  response?: { status?: number };
+}
+
+const errorStatus = (error: unknown): number | undefined => {
+  return (error as HttpError | undefined)?.response?.status;
+};
+
+const createTastingErrorMessage = (status?: number): string => {
+  switch (status) {
+    case HTTP_CONFLICT:
+      return 'A tasting with this name already exists. Please choose a different name.';
+    case HTTP_NOT_FOUND:
+      return 'One of the selected teas no longer exists. Refresh and try again.';
+    default:
+      return 'Failed to create tasting. Please try again.';
+  }
+};
+
+const addTeaErrorMessage = (status?: number): string => {
+  switch (status) {
+    case HTTP_NOT_FOUND:
+      return 'That tasting or tea no longer exists. Refresh and try again.';
+    default:
+      return 'Failed to add tea. Please try again.';
+  }
+};
+
+const secondaryButtonStyle: React.CSSProperties = {
+  backgroundColor: 'white',
+  color: '#c53030',
+  border: '1px solid #feb2b2',
+  padding: '0.5rem 1rem',
+  borderRadius: '8px',
+  fontSize: '0.875rem',
+  cursor: 'pointer'
+};
+
 // Component for viewing tasting details
 const TastingDetailView: React.FC<{
   tasting: TastingWithRatings;
   allTeas: TeaWithDisplay[];
   onRateTea: (tea: TeaWithDisplay) => void;
   onEditRating: (rating: RatingWithTeaName) => void;
-}> = ({ tasting, allTeas, onRateTea, onEditRating }) => {
-  // Create a map of rated teas for quick lookup
-  const ratedTeaMap = new Map();
-  tasting.ratings.forEach(rating => {
-    ratedTeaMap.set(rating.tea_name, rating);
-  });
+  onTeasChanged: () => void;
+}> = ({ tasting, allTeas, onRateTea, onEditRating, onTeasChanged }) => {
+  const [teaIdToAdd, setTeaIdToAdd] = useState(0);
+  const ratingsByTeaId = new Map(tasting.ratings.map(rating => [rating.tea_id, rating]));
+  const ratedCount = tasting.teas.filter(tea => ratingsByTeaId.has(tea.id)).length;
+  const teasToAdd = allTeas.filter(tea => !tasting.tea_ids.includes(tea.id));
+
+  const handleAddTea = async () => {
+    try {
+      // Step 4: Add or remove a tea on a saved tasting, then refetch tastings.
+      await addTeaToTasting({ tastingId: tasting.id, teaId: teaIdToAdd });
+      setTeaIdToAdd(0);
+      onTeasChanged();
+    } catch (error) {
+      console.error('Error adding tea to tasting:', error);
+      alert(addTeaErrorMessage(errorStatus(error)));
+    }
+  };
+
+  const handleRemoveTea = async (tea: TeaWithDisplay) => {
+    if (!window.confirm(`Remove ${tea.display} from ${tasting.name}? Any ratings for it in this tasting are deleted too.`)) {
+      return;
+    }
+    try {
+      await removeTeaFromTasting({ tastingId: tasting.id, teaId: tea.id });
+      onTeasChanged();
+    } catch (error) {
+      console.error('Error removing tea from tasting:', error);
+      alert('Failed to remove tea. Please try again.');
+    }
+  };
 
   return (
     <div>
@@ -436,30 +517,90 @@ const TastingDetailView: React.FC<{
         <div>
           <h1 style={{ margin: '0 0 0.5rem 0', color: '#2d3748' }}>{tasting.name}</h1>
           <p style={{ margin: 0, color: '#718096' }}>
-            {tasting.date} • {tasting.ratings.length} rated, {allTeas.length - tasting.ratings.length} unrated • Avg: {tasting.avgRating}/10
+            {tasting.date} • {tasting.teas.length} tea{tasting.teas.length !== 1 ? 's' : ''} • {ratedCount} rated, {tasting.teas.length - ratedCount} unrated • Avg: {tasting.avgRating}/10
           </p>
         </div>
       </div>
+
+      <div style={{
+        display: 'flex',
+        gap: '1rem',
+        alignItems: 'center',
+        marginBottom: '2rem'
+      }}>
+        {teasToAdd.length > 0 ? (
+          <>
+            <select
+              aria-label="Tea to add"
+              value={teaIdToAdd}
+              onChange={(e) => setTeaIdToAdd(Number(e.target.value))}
+              style={{
+                flex: 1,
+                maxWidth: '400px',
+                padding: '0.5rem',
+                border: '1px solid #e2e8f0',
+                borderRadius: '8px',
+                fontSize: '1rem'
+              }}
+            >
+              <option value={0}>Select a tea to add</option>
+              {teasToAdd.map((tea) => (
+                <option key={tea.id} value={tea.id}>{tea.display}</option>
+              ))}
+            </select>
+            <button
+              onClick={handleAddTea}
+              disabled={teaIdToAdd === 0}
+              style={{
+                backgroundColor: teaIdToAdd === 0 ? '#cbd5e0' : '#48bb78',
+                color: 'white',
+                border: 'none',
+                padding: '0.5rem 1.5rem',
+                borderRadius: '8px',
+                fontWeight: 'bold',
+                cursor: teaIdToAdd === 0 ? 'not-allowed' : 'pointer'
+              }}
+            >
+              Add Tea
+            </button>
+          </>
+        ) : (
+          <p style={{ margin: 0, color: '#718096' }}>
+            Every registered tea is already in this tasting.
+          </p>
+        )}
+      </div>
+
+      {tasting.teas.length === 0 && (
+        <p style={{ color: '#718096', fontStyle: 'italic' }}>
+          No teas in this tasting yet. Add one above.
+        </p>
+      )}
 
       <div style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
         gap: '1.5rem'
       }}>
-        {allTeas.map((tea) => {
-          const rating = ratedTeaMap.get(tea.tea_name);
-          return rating ? (
-            <RatedTeaCard
-              key={`rated-${tea.id}`}
-              rating={rating}
-              onEdit={() => onEditRating(rating)}
-            />
-          ) : (
-            <UnratedTeaCard
-              key={`unrated-${tea.id}`}
-              tea={tea}
-              onRate={() => onRateTea(tea)}
-            />
+        {tasting.teas.map((tea) => {
+          const rating = ratingsByTeaId.get(tea.id);
+          return (
+            <div key={tea.id} style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              {rating ? (
+                <RatedTeaCard
+                  rating={rating}
+                  onEdit={() => onEditRating(rating)}
+                />
+              ) : (
+                <UnratedTeaCard
+                  tea={tea}
+                  onRate={() => onRateTea(tea)}
+                />
+              )}
+              <button onClick={() => handleRemoveTea(tea)} style={secondaryButtonStyle}>
+                Remove from tasting
+              </button>
+            </div>
           );
         })}
       </div>
@@ -469,82 +610,28 @@ const TastingDetailView: React.FC<{
 
 // Component for creating a new tea tasting
 const NewTastingCreator: React.FC<{
-  userId: number;
-  availableTeas: TeaWithDisplay[];
-  onComplete: () => void;
-}> = ({ userId, availableTeas, onComplete }) => {
-  const [selectedTeas, setSelectedTeas] = useState<TeaWithDisplay[]>([]);
-  const [currentTeaIndex, setCurrentTeaIndex] = useState(0);
-  const [ratings, setRatings] = useState<any[]>([]);
+  allTeas: TeaWithDisplay[];
+  onComplete: (tastingId: number) => void;
+}> = ({ allTeas, onComplete }) => {
+  const [selectedTeaIds, setSelectedTeaIds] = useState<number[]>([]);
   const [tastingName, setTastingName] = useState('');
+  const selectedTeas = allTeas.filter(tea => selectedTeaIds.includes(tea.id));
+  const canCreate = tastingName.trim() !== '';
 
-  const handleTeaSelect = (tea: TeaWithDisplay) => {
-    if (!selectedTeas.find(t => t.id === tea.id)) {
-      setSelectedTeas([...selectedTeas, tea]);
-    }
+  const toggleTea = (teaId: number) => {
+    setSelectedTeaIds(prev => prev.includes(teaId) ? prev.filter(id => id !== teaId) : [...prev, teaId]);
   };
 
-  const handleTeaRemove = (tea: TeaWithDisplay) => {
-    setSelectedTeas(selectedTeas.filter(t => t.id !== tea.id));
-  };
-
-  const handleRatingComplete = (ratingData: any) => {
-    const newRatings = [...ratings, ratingData];
-    setRatings(newRatings);
-
-    if (currentTeaIndex < selectedTeas.length - 1) {
-      setCurrentTeaIndex(currentTeaIndex + 1);
-    } else {
-      // All teas rated, complete the tasting
-      onComplete();
-    }
-  };
-
-  const handleCreateEmptyTasting = async () => {
+  const handleCreateTasting = async () => {
     try {
-      const { createTasting } = await import('../services/api');
-      await createTasting(tastingName.trim());
-      // Tasting created successfully, return to dashboard
-      onComplete();
-    } catch (error: any) {
+      // Step 3: Save the tasting and its teas in one request, then open the new tasting.
+      const res = await createTasting({ name: tastingName.trim(), teaIds: selectedTeaIds });
+      onComplete((res.data as TeaTasting).id);
+    } catch (error) {
       console.error('Error creating tasting:', error);
-      if (error.response?.status === 409) {
-        alert('A tasting with this name already exists. Please choose a different name.');
-      } else {
-        alert('Failed to create tasting. Please try again.');
-      }
+      alert(createTastingErrorMessage(errorStatus(error)));
     }
   };
-
-  if (selectedTeas.length > 0 && currentTeaIndex < selectedTeas.length) {
-    return (
-      <div>
-        <div style={{ marginBottom: '2rem' }}>
-          <h2 style={{ margin: '0 0 0.5rem 0', color: '#2d3748' }}>
-            Rating Tea {currentTeaIndex + 1} of {selectedTeas.length}
-          </h2>
-          <div style={{
-            backgroundColor: '#edf2f7',
-            borderRadius: '8px',
-            padding: '1rem',
-            marginBottom: '1rem'
-          }}>
-            <h3 style={{ margin: 0, color: '#4a5568' }}>
-              Tasting: {tastingName || 'New Tea Tasting'}
-            </h3>
-            <p style={{ margin: '0.5rem 0 0 0', color: '#718096' }}>
-              Progress: {ratings.length}/{selectedTeas.length} completed
-            </p>
-          </div>
-        </div>
-        <TeaRatingCard
-          tea={selectedTeas[currentTeaIndex]}
-          userId={userId}
-          onComplete={(data: any) => handleRatingComplete(data)}
-        />
-      </div>
-    );
-  }
 
   return (
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
@@ -574,7 +661,7 @@ const NewTastingCreator: React.FC<{
         />
       </div>
 
-      {availableTeas.length > 0 && (
+      {allTeas.length > 0 && (
         <div style={{ marginBottom: '2rem' }}>
           <h3 style={{ marginBottom: '1rem', color: '#4a5568' }}>
             Selected Teas ({selectedTeas.length})
@@ -601,7 +688,7 @@ const NewTastingCreator: React.FC<{
               >
                 {tea.display}
                 <button
-                  onClick={() => handleTeaRemove(tea)}
+                  onClick={() => toggleTea(tea.id)}
                   style={{
                     background: 'none',
                     border: 'none',
@@ -618,7 +705,7 @@ const NewTastingCreator: React.FC<{
         </div>
       )}
 
-      {availableTeas.length > 0 ? (
+      {allTeas.length > 0 ? (
         <div style={{ marginBottom: '2rem' }}>
           <h3 style={{ marginBottom: '1rem', color: '#4a5568' }}>Available Teas</h3>
           <div style={{
@@ -626,13 +713,13 @@ const NewTastingCreator: React.FC<{
             gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
             gap: '1rem'
           }}>
-            {availableTeas.map((tea) => (
+            {allTeas.map((tea) => (
               <div
                 key={tea.id}
-                onClick={() => handleTeaSelect(tea)}
+                onClick={() => toggleTea(tea.id)}
                 style={{
-                  backgroundColor: selectedTeas.find(t => t.id === tea.id) ? '#edf2f7' : 'white',
-                  border: selectedTeas.find(t => t.id === tea.id) ? '2px solid #4299e1' : '1px solid #e2e8f0',
+                  backgroundColor: selectedTeaIds.includes(tea.id) ? '#edf2f7' : 'white',
+                  border: selectedTeaIds.includes(tea.id) ? '2px solid #4299e1' : '1px solid #e2e8f0',
                   borderRadius: '8px',
                   padding: '1rem',
                   cursor: 'pointer',
@@ -657,46 +744,23 @@ const NewTastingCreator: React.FC<{
         </div>
       )}
 
-      <div style={{ display: 'flex', gap: '1rem', marginTop: '2rem' }}>
-        {selectedTeas.length > 0 && (
-          <button
-            onClick={() => setCurrentTeaIndex(0)}
-            disabled={!tastingName.trim()}
-            style={{
-              flex: 1,
-              backgroundColor: tastingName.trim() ? '#48bb78' : '#cbd5e0',
-              color: 'white',
-              border: 'none',
-              padding: '1rem',
-              borderRadius: '8px',
-              fontSize: '1.1rem',
-              fontWeight: 'bold',
-              cursor: tastingName.trim() ? 'pointer' : 'not-allowed'
-            }}
-          >
-            Start Rating {selectedTeas.length} Tea{selectedTeas.length !== 1 ? 's' : ''}
-          </button>
-        )}
-
-        {tastingName.trim() && (
-          <button
-            onClick={handleCreateEmptyTasting}
-            style={{
-              flex: selectedTeas.length > 0 ? 1 : 2,
-              backgroundColor: '#4299e1',
-              color: 'white',
-              border: 'none',
-              padding: '1rem',
-              borderRadius: '8px',
-              fontSize: '1.1rem',
-              fontWeight: 'bold',
-              cursor: 'pointer'
-            }}
-          >
-            {selectedTeas.length > 0 ? 'Create Empty Tasting' : 'Create Tasting & Add Teas Later'}
-          </button>
-        )}
-      </div>
+      <button
+        onClick={handleCreateTasting}
+        disabled={!canCreate}
+        style={{
+          width: '100%',
+          backgroundColor: canCreate ? '#48bb78' : '#cbd5e0',
+          color: 'white',
+          border: 'none',
+          padding: '1rem',
+          borderRadius: '8px',
+          fontSize: '1.1rem',
+          fontWeight: 'bold',
+          cursor: canCreate ? 'pointer' : 'not-allowed'
+        }}
+      >
+        Create Tasting with {selectedTeas.length} Tea{selectedTeas.length !== 1 ? 's' : ''}
+      </button>
     </div>
   );
 };
